@@ -68,8 +68,10 @@
             margin-top: 15px !important;
         }
     </style>
+    <!-- Three.js + STLExporter -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/exporters/STLExporter.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/dat-gui/0.7.9/dat.gui.min.js"></script>
 </head>
 <body>
@@ -121,18 +123,6 @@
                 forkSealOD: 60.0,
                 innerStanchionOD: 43.0
             },
-            'Ducati Panigale V2': {
-                forkType: 'inverted',
-                clampPitch: 210.0,
-                clampOffset: 30.0,
-                rakeAngle: 24.0,
-                maxBikeLockAngle: 28.0,
-                upperClampOD: 53.0,
-                lowerClampOD: 58.0,
-                midOuterTubeOD: 53.0,
-                forkSealOD: 60.0,
-                innerStanchionOD: 43.0
-            },
             'BMW S1000RR': {
                 forkType: 'inverted',
                 clampPitch: 210.0,
@@ -144,18 +134,6 @@
                 midOuterTubeOD: 55.0,
                 forkSealOD: 61.0,
                 innerStanchionOD: 45.0
-            },
-            'Honda CBR1000RR-R': {
-                forkType: 'inverted',
-                clampPitch: 214.0,
-                clampOffset: 28.0,
-                rakeAngle: 24.0,
-                maxBikeLockAngle: 27.0,
-                upperClampOD: 50.0,
-                lowerClampOD: 58.0,
-                midOuterTubeOD: 50.0,
-                forkSealOD: 60.0,
-                innerStanchionOD: 43.0
             }
         };
 
@@ -164,7 +142,8 @@
             steeringAngle: 0.0,
             maxBikeLockAngle: 27.0,
             chamfer: 18.0,
-            vertOffset: 20.0,
+            vertOffset: 0.0,
+            forkHeightFlush: 10.0,
             
             // Asetek Wheelbase Specs
             bodyWidth: 132.0,
@@ -192,7 +171,8 @@
             setPerspective: function() { setCameraView('3D Free Orbit'); },
             setLookUpAxis: function() { setCameraView('Look UP Steering Axis'); },
             setLookDownAxis: function() { setCameraView('Look DOWN Steering Axis'); },
-            setSideView: function() { setCameraView('Side Parallel'); }
+            setSideView: function() { setCameraView('Side Parallel'); },
+            exportSTL: function() { exportAssemblyToSTL(); }
         };
 
         // --- 2. THREE.JS SCENE SETUP ---
@@ -204,7 +184,7 @@
         const cameraPersp = new THREE.PerspectiveCamera(45, aspect, 1, 5000);
         cameraPersp.position.set(300, 400, 600);
 
-        const frustumSize = 700;
+        const frustumSize = 900;
         const cameraOrtho = new THREE.OrthographicCamera(
             (frustumSize * aspect) / -2, (frustumSize * aspect) / 2,
             frustumSize / 2, frustumSize / -2,
@@ -223,7 +203,6 @@
         controls.enableDamping = true;
         controls.dampingFactor = 0.05;
 
-        // Lights
         scene.add(new THREE.AmbientLight(0xffffff, 0.6));
         const dirLight1 = new THREE.DirectionalLight(0xffffff, 0.8);
         dirLight1.position.set(300, 500, 400);
@@ -232,9 +211,8 @@
         dirLight2.position.set(-300, -200, -300);
         scene.add(dirLight2);
 
-        // Ground Grid
         const gridHelper = new THREE.GridHelper(1000, 50, 0x444444, 0x222222);
-        gridHelper.position.y = -400;
+        gridHelper.position.y = -500;
         scene.add(gridHelper);
 
         // --- 3. SCENE HIERARCHY ---
@@ -244,19 +222,17 @@
         const steerGroup = new THREE.Group();
         rakeGroup.add(steerGroup);
 
-        // Materials
         const metalMaterial = new THREE.MeshStandardMaterial({ color: 0xaaaaaa, metalness: 0.8, roughness: 0.2 });
         const sealMaterial = new THREE.MeshStandardMaterial({ color: 0x333333, metalness: 0.2, roughness: 0.8 });
         const chromeMaterial = new THREE.MeshStandardMaterial({ color: 0xeeeeee, metalness: 0.95, roughness: 0.05 });
         
         const boxMaterial = new THREE.MeshPhongMaterial({ color: 0x00aaff, transparent: true, opacity: 0.35, side: THREE.DoubleSide });
         const qrMaterial = new THREE.MeshPhongMaterial({ color: 0x33b5e5, transparent: true, opacity: 0.5, side: THREE.DoubleSide });
-        
         const intersectionMaterial = new THREE.MeshBasicMaterial({ color: 0xff0000, wireframe: false, transparent: true, opacity: 0.85 });
 
         let topClampMesh, lowerClampMesh, leftForkMesh, rightForkMesh, obstructionGroup;
         let overlapHighlightGroup = new THREE.Group();
-        rakeGroup.add(overlapHighlightGroup);
+        rakeGroup.add(overlapHighlightGroup); // Added to rakeGroup so it stays stationary relative to housing
 
         // --- 4. GEOMETRY BUILDERS ---
         function createChamferedProfileShape(w, d, c) {
@@ -335,63 +311,62 @@
 
         function buildForkLeg() {
             const group = new THREE.Group();
+            const topCapZ = params.forkHeightFlush;
 
             if (params.forkType === 'inverted') {
                 const topR = params.upperClampOD / 2;
-                const topSleeveGeom = new THREE.CylinderGeometry(topR, topR, 150, 32);
+                const upperLength = 260;
+                const topSleeveGeom = new THREE.CylinderGeometry(topR, topR, upperLength, 32);
                 topSleeveGeom.rotateX(Math.PI / 2);
                 const topSleeve = new THREE.Mesh(topSleeveGeom, metalMaterial);
-                topSleeve.position.z = 25;
+                topSleeve.position.z = topCapZ - (upperLength / 2);
                 group.add(topSleeve);
 
-                const lowR = params.lowerClampOD / 2;
-                const lowerBodyGeom = new THREE.CylinderGeometry(lowR, lowR, 70, 32);
-                lowerBodyGeom.rotateX(Math.PI / 2);
-                const lowerBody = new THREE.Mesh(lowerBodyGeom, metalMaterial);
-                lowerBody.position.z = -100;
-                group.add(lowerBody);
-
                 const midR = params.midOuterTubeOD / 2;
-                const midGeom = new THREE.CylinderGeometry(midR, midR, 135, 32);
+                const midLength = 240;
+                const midGeom = new THREE.CylinderGeometry(midR, midR, midLength, 32);
                 midGeom.rotateX(Math.PI / 2);
                 const midBody = new THREE.Mesh(midGeom, metalMaterial);
-                midBody.position.z = -202.5;
+                midBody.position.z = -230 - (midLength / 2);
                 group.add(midBody);
 
                 const sealR = params.forkSealOD / 2;
-                const sealGeom = new THREE.CylinderGeometry(sealR, sealR, 35, 32);
+                const sealGeom = new THREE.CylinderGeometry(sealR, sealR, 30, 32);
                 sealGeom.rotateX(Math.PI / 2);
                 const sealCollar = new THREE.Mesh(sealGeom, sealMaterial);
-                sealCollar.position.z = -287.5;
+                sealCollar.position.z = -470 - 15;
                 group.add(sealCollar);
 
                 const chromeR = params.innerStanchionOD / 2;
-                const innerGeom = new THREE.CylinderGeometry(chromeR, chromeR, 250, 32);
+                const chromeLength = 245;
+                const innerGeom = new THREE.CylinderGeometry(chromeR, chromeR, chromeLength, 32);
                 innerGeom.rotateX(Math.PI / 2);
                 const innerStanchion = new THREE.Mesh(innerGeom, chromeMaterial);
-                innerStanchion.position.z = -430;
+                innerStanchion.position.z = -485 - (chromeLength / 2);
                 group.add(innerStanchion);
 
             } else {
                 const stanchionR = params.innerStanchionOD / 2;
-                const upperGeom = new THREE.CylinderGeometry(stanchionR, stanchionR, 320, 32);
+                const upperLength = 480;
+                const upperGeom = new THREE.CylinderGeometry(stanchionR, stanchionR, upperLength, 32);
                 upperGeom.rotateX(Math.PI / 2);
                 const upperStanchion = new THREE.Mesh(upperGeom, chromeMaterial);
-                upperStanchion.position.z = -60;
+                upperStanchion.position.z = topCapZ - (upperLength / 2);
                 group.add(upperStanchion);
 
                 const sealR = params.forkSealOD / 2;
-                const sealGeom = new THREE.CylinderGeometry(sealR, sealR, 35, 32);
+                const sealGeom = new THREE.CylinderGeometry(sealR, sealR, 30, 32);
                 sealGeom.rotateX(Math.PI / 2);
                 const sealCollar = new THREE.Mesh(sealGeom, sealMaterial);
-                sealCollar.position.z = -237.5;
+                sealCollar.position.z = -470 - 15;
                 group.add(sealCollar);
 
                 const sliderR = params.lowerClampOD / 2;
-                const sliderGeom = new THREE.CylinderGeometry(sliderR, sliderR, 250, 32);
+                const sliderLength = 230;
+                const sliderGeom = new THREE.CylinderGeometry(sliderR, sliderR, sliderLength, 32);
                 sliderGeom.rotateX(Math.PI / 2);
                 const sliderBody = new THREE.Mesh(sliderGeom, metalMaterial);
-                sliderBody.position.z = -380;
+                sliderBody.position.z = -500 - (sliderLength / 2);
                 group.add(sliderBody);
             }
 
@@ -410,7 +385,7 @@
 
             const geom = new THREE.ExtrudeGeometry(shape, { depth: 30, bevelEnabled: true, bevelSegments: 2, steps: 1, bevelSize: 2, bevelThickness: 2 });
             const mesh = new THREE.Mesh(geom, metalMaterial);
-            mesh.position.z = -15; 
+            mesh.position.z = -30; 
             group.add(mesh);
 
             return group;
@@ -418,11 +393,11 @@
 
         function initAssembly() {
             topClampMesh = buildTripleClamp(params.clampPitch, params.clampOffset);
-            topClampMesh.position.set(0, 0, 100);
+            topClampMesh.position.set(0, 0, 0);
             steerGroup.add(topClampMesh);
 
             lowerClampMesh = buildTripleClamp(params.clampPitch, params.clampOffset);
-            lowerClampMesh.position.set(0, 0, -100);
+            lowerClampMesh.position.set(0, 0, -180);
             steerGroup.add(lowerClampMesh);
 
             leftForkMesh = buildForkLeg();
@@ -437,18 +412,19 @@
             if (obstructionGroup) rakeGroup.remove(obstructionGroup);
             obstructionGroup = new THREE.Group();
 
+            const zBase = -210 - params.vertOffset;
+
+            // QR Shaft Mesh
             const qrRadius = params.qrShaftDiameter / 2;
             const qrGeom = new THREE.CylinderGeometry(qrRadius, qrRadius, params.qrShaftLength, 32);
             qrGeom.rotateX(Math.PI / 2);
             const qrMesh = new THREE.Mesh(qrGeom, qrMaterial);
-
-            const zStart = -100 - params.vertOffset;
-            const qrCenterZ = zStart - (params.qrShaftLength / 2);
-            qrMesh.position.set(0, 0, qrCenterZ);
+            qrMesh.position.set(0, 0, zBase - params.qrShaftLength / 2);
             obstructionGroup.add(qrMesh);
 
+            // Housing Mesh
             const housingGroup = createAsetekHousingGroup();
-            housingGroup.position.set(0, 0, zStart - params.qrShaftLength);
+            housingGroup.position.set(0, 0, zBase - params.qrShaftLength);
             obstructionGroup.add(housingGroup);
 
             rakeGroup.add(obstructionGroup);
@@ -456,18 +432,18 @@
 
         function getForkRadiusAtZ(z) {
             if (params.forkType === 'inverted') {
-                if (z > -135) return params.lowerClampOD / 2;
-                if (z > -270) return params.midOuterTubeOD / 2;
-                if (z > -305) return params.forkSealOD / 2;
+                if (z > -230) return params.upperClampOD / 2;
+                if (z > -470) return params.midOuterTubeOD / 2;
+                if (z > -500) return params.forkSealOD / 2;
                 return params.innerStanchionOD / 2;
             } else {
-                if (z > -220) return params.innerStanchionOD / 2;
-                if (z > -255) return params.forkSealOD / 2;
+                if (z > -470) return params.innerStanchionOD / 2;
+                if (z > -500) return params.forkSealOD / 2;
                 return params.lowerClampOD / 2;
             }
         }
 
-        // --- 5. INTERSECTION HIGHLIGHTER & MATH SOLVER ---
+        // --- 5. CLEARANCE ENGINE & HIGHLIGHTS ---
         function clearOverlapHighlights() {
             while (overlapHighlightGroup.children.length > 0) {
                 const obj = overlapHighlightGroup.children[0];
@@ -476,87 +452,124 @@
             }
         }
 
-        function createOverlapVisualizer(forkX, forkY, zTop, zBottom, rFork) {
-            const zBoxTop = -100 - params.vertOffset - params.qrShaftLength;
-            const zBoxBottom = zBoxTop - params.bodyLength;
-
-            const overlapZMax = Math.min(zTop, zBoxTop);
-            const overlapZMin = Math.max(zBottom, zBoxBottom);
-
-            if (overlapZMax <= overlapZMin) return;
-
-            const height = overlapZMax - overlapZMin;
-            const centerZ = (overlapZMax + overlapZMin) / 2;
-
-            const geom = new THREE.CylinderGeometry(rFork + 0.5, rFork + 0.5, height, 32);
+        function createOverlapVisualizer(localX, localY, rFork, centerZ, highlightHeight = 30) {
+            const geom = new THREE.CylinderGeometry(rFork + 1.0, rFork + 1.0, highlightHeight, 32);
             geom.rotateX(Math.PI / 2);
             const mesh = new THREE.Mesh(geom, intersectionMaterial);
-            mesh.position.set(forkX, forkY, centerZ);
 
+            mesh.position.set(localX, localY, centerZ);
             overlapHighlightGroup.add(mesh);
         }
 
         function evaluateClearanceAtAngle(testAngleDeg) {
+            // Three.js steerGroup.rotation.z is positive counter-clockwise around +Z
             const rad = THREE.MathUtils.degToRad(testAngleDeg);
+            const cos = Math.cos(rad);
+            const sin = Math.sin(rad);
+
             const pitchHalf = params.clampPitch / 2;
             const offset = params.clampOffset;
 
-            const rx = pitchHalf * Math.cos(-rad) + offset * Math.sin(-rad);
-            const ry = -pitchHalf * Math.sin(-rad) + offset * Math.cos(-rad);
+            // RIGHT FORK INITIAL UNROTATED LOCAL POSITION: ( pitchHalf, offset )
+            const rx = pitchHalf * cos - offset * sin;
+            const ry = pitchHalf * sin + offset * cos;
 
-            const lx = -pitchHalf * Math.cos(-rad) + offset * Math.sin(-rad);
-            const ly = pitchHalf * Math.sin(-rad) + offset * Math.cos(-rad);
+            // LEFT FORK INITIAL UNROTATED LOCAL POSITION:  (-pitchHalf, offset )
+            const lx = -pitchHalf * cos - offset * sin;
+            const ly = -pitchHalf * sin + offset * cos;
 
-            const zQrTop = -100 - params.vertOffset;
-            const zQrBottom = zQrTop - params.qrShaftLength;
+            // Z-Bounds matching 3D scene precisely
+            const zBase = -210 - params.vertOffset;
+            const zQrBottom = zBase - params.qrShaftLength;
+            const zTaperBottom = zQrBottom - params.frontTaperLength;
             const zBodyBottom = zQrBottom - params.bodyLength;
 
-            const zSlices = [zQrTop, zQrBottom, -270, -287.5, zBodyBottom];
+            const zSlices = [];
+            for (let z = zBase; z >= zBodyBottom; z -= 2) {
+                zSlices.push(z);
+            }
 
-            const hw = params.bodyWidth / 2;
-            const hd = params.bodyDepth / 2;
-            const c = params.chamfer;
+            const hwMain = params.bodyWidth / 2;
+            const hdMain = params.bodyDepth / 2;
+            const cMain = params.chamfer;
 
-            function distToBox(px, py) {
+            const hwNose = (params.qrShaftDiameter * 1.1) / 2;
+            const hdNose = (params.qrShaftDiameter * 1.1) / 2;
+            const cNose = params.chamfer * 0.4;
+
+            function distToBox(px, py, hw, hd, c) {
                 const x = Math.abs(px);
                 const y = Math.abs(py);
+
                 if (x > hw || y > hd) {
                     const dx = Math.max(0, x - hw);
                     const dy = Math.max(0, y - hd);
                     return Math.sqrt(dx * dx + dy * dy);
                 }
+
                 const K = hw + hd - c;
-                if (x + y <= K) {
-                    const dTop = hd - y;
-                    const dRight = hw - x;
-                    const dChamfer = Math.abs(x + y - K) / Math.SQRT2;
-                    return -Math.min(dTop, dRight, dChamfer);
-                } else {
+                if (x + y > K) {
                     return (x + y - K) / Math.SQRT2;
                 }
+
+                const dTop = hd - y;
+                const dRight = hw - x;
+                const dChamfer = (K - (x + y)) / Math.SQRT2;
+                return -Math.min(dTop, dRight, dChamfer);
             }
 
-            let minClearance = Infinity;
+            let minClearanceRight = Infinity;
+            let minClearanceLeft = Infinity;
+            let minZRight = zBase;
+            let minZLeft = zBase;
+            let rForkRight = 0;
+            let rForkLeft = 0;
 
             for (let z of zSlices) {
-                if (z > zQrTop || z < zBodyBottom) continue;
                 const rFork = getForkRadiusAtZ(z);
                 let dR, dL;
 
-                if (z >= zQrBottom) {
+                if (z > zQrBottom) {
                     const qrR = params.qrShaftDiameter / 2;
                     dR = Math.hypot(rx, ry) - qrR - rFork;
                     dL = Math.hypot(lx, ly) - qrR - rFork;
+
+                } else if (z > zTaperBottom) {
+                    const t = (zQrBottom - z) / params.frontTaperLength; 
+                    const curHw = THREE.MathUtils.lerp(hwNose, hwMain, t);
+                    const curHd = THREE.MathUtils.lerp(hdNose, hdMain, t);
+                    const curC = THREE.MathUtils.lerp(cNose, cMain, t);
+
+                    dR = distToBox(rx, ry, curHw, curHd, curC) - rFork;
+                    dL = distToBox(lx, ly, curHw, curHd, curC) - rFork;
+
                 } else {
-                    dR = distToBox(rx, ry) - rFork;
-                    dL = distToBox(lx, ly) - rFork;
+                    dR = distToBox(rx, ry, hwMain, hdMain, cMain) - rFork;
+                    dL = distToBox(lx, ly, hwMain, hdMain, cMain) - rFork;
                 }
 
-                const minD = Math.min(dR, dL);
-                if (minD < minClearance) minClearance = minD;
+                if (dR < minClearanceRight) {
+                    minClearanceRight = dR;
+                    minZRight = z;
+                    rForkRight = rFork;
+                }
+                if (dL < minClearanceLeft) {
+                    minClearanceLeft = dL;
+                    minZLeft = z;
+                    rForkLeft = rFork;
+                }
             }
 
-            return { minClearance, rx, ry, lx, ly };
+            return { 
+                minClearance: Math.min(minClearanceRight, minClearanceLeft), 
+                minClearanceRight, 
+                minClearanceLeft, 
+                minZRight,
+                minZLeft,
+                rForkRight,
+                rForkLeft,
+                rx, ry, lx, ly
+            };
         }
 
         function calculateMaxSteeringAngle() {
@@ -581,7 +594,20 @@
             return maxAngle;
         }
 
-        // --- 6. CONTINUOUS COLLISION & UI ENGINE ---
+        // --- 6. EXPORT UTILITY ---
+        function exportAssemblyToSTL() {
+            const exporter = new THREE.STLExporter();
+            const result = exporter.parse(rakeGroup, { binary: true });
+            const blob = new Blob([result], { type: 'application/octet-stream' });
+            
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `${params.presetBike.replace(/\s+/g, '_')}_Assembly.stl`;
+            link.click();
+            URL.revokeObjectURL(link.href);
+        }
+
+        // --- 7. COLLISION & UI ENGINE ---
         function checkCollision() {
             clearOverlapHighlights();
 
@@ -606,8 +632,12 @@
                 statusEl.className = 'status-text collision';
                 boxMaterial.color.setHex(0xff3333);
 
-                createOverlapVisualizer(res.rx, res.ry, -270, -305, params.forkSealOD / 2);
-                createOverlapVisualizer(res.lx, res.ly, -270, -305, params.forkSealOD / 2);
+                if (res.minClearanceRight <= 0) {
+                    createOverlapVisualizer(res.rx, res.ry, res.rForkRight, res.minZRight, 30);
+                }
+                if (res.minClearanceLeft <= 0) {
+                    createOverlapVisualizer(res.lx, res.ly, res.rForkLeft, res.minZLeft, 30);
+                }
 
             } else if (exceedsChassisLock) {
                 statusEl.textContent = `EXCEEDS CHASSIS LOCK LIMIT (±${params.maxBikeLockAngle.toFixed(1)}°)`;
@@ -632,7 +662,7 @@
             }
         }
 
-        // --- 7. CAMERA ENGINE ---
+        // --- 8. CAMERA CONTROLS ---
         function setCameraView(preset) {
             params.viewPreset = preset;
             controls.dispose();
@@ -641,16 +671,16 @@
                 currentCamera = cameraPersp;
                 cameraPersp.position.set(300, 400, 600);
                 controls = new THREE.OrbitControls(cameraPersp, renderer.domElement);
-                controls.target.set(0, 0, -150);
+                controls.target.set(0, 0, -300);
             } else {
                 currentCamera = cameraOrtho;
                 controls = new THREE.OrbitControls(cameraOrtho, renderer.domElement);
 
                 const rakeRotX = THREE.MathUtils.degToRad(params.rakeAngle - 90);
-                const targetWorld = new THREE.Vector3(0, 0, -150).applyAxisAngle(new THREE.Vector3(1, 0, 0), rakeRotX);
+                const targetWorld = new THREE.Vector3(0, 0, -300).applyAxisAngle(new THREE.Vector3(1, 0, 0), rakeRotX);
 
                 if (preset === 'Look UP Steering Axis') {
-                    const camPos = new THREE.Vector3(0, 0, -900).applyAxisAngle(new THREE.Vector3(1, 0, 0), rakeRotX);
+                    const camPos = new THREE.Vector3(0, 0, -1100).applyAxisAngle(new THREE.Vector3(1, 0, 0), rakeRotX);
                     const upVec = new THREE.Vector3(0, 1, 0).applyAxisAngle(new THREE.Vector3(1, 0, 0), rakeRotX);
                     cameraOrtho.position.copy(camPos);
                     cameraOrtho.up.copy(upVec);
@@ -664,7 +694,7 @@
                     controls.target.copy(targetWorld);
 
                 } else if (preset === 'Side Parallel') {
-                    const camPos = new THREE.Vector3(800, 0, -150).applyAxisAngle(new THREE.Vector3(1, 0, 0), rakeRotX);
+                    const camPos = new THREE.Vector3(900, 0, -300).applyAxisAngle(new THREE.Vector3(1, 0, 0), rakeRotX);
                     const upVec = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(1, 0, 0), rakeRotX);
                     cameraOrtho.position.copy(camPos);
                     cameraOrtho.up.copy(upVec);
@@ -679,10 +709,9 @@
             controls.update();
         }
 
-        // --- 8. DAT.GUI SETUP ---
+        // --- 9. DAT.GUI BINDINGS ---
         const gui = new dat.GUI({ autoPlace: true, width: 350 });
 
-        // Preset Selector with full list of motorcycles
         const presetKeys = Object.keys(BIKE_PRESETS).concat(['Custom']);
         gui.add(params, 'presetBike', presetKeys).name('Motorcycle Preset').onChange((presetName) => {
             if (BIKE_PRESETS[presetName]) {
@@ -706,6 +735,7 @@
         fSteer.add(params, 'steeringAngle', -45, 45, 0.1).name('Steering Angle (°)').listen().onChange(checkCollision);
         fSteer.add(params, 'maxBikeLockAngle', 10, 55, 0.5).name('Chassis Lock (°)').listen().onChange(checkCollision);
         fSteer.add(params, 'vertOffset', 0, 250, 5).name('Vertical Offset (mm)').onChange(() => { updateObstructionGeometry(); checkCollision(); });
+        fSteer.add(params, 'forkHeightFlush', -20, 50, 1).name('Fork Flush Height (mm)').onChange(updateAssembly);
         fSteer.open();
 
         const fBike = gui.addFolder('Motorcycle Geometry Specs');
@@ -728,11 +758,12 @@
         fAsetek.add(params, 'qrShaftLength', 20, 200, 5).name('QR Shaft Length (mm)').onChange(() => { updateObstructionGeometry(); checkCollision(); });
         fAsetek.add(params, 'qrShaftDiameter', 30, 120, 1).name('QR Shaft OD (mm)').onChange(() => { updateObstructionGeometry(); checkCollision(); });
 
-        const fViews = gui.addFolder('Camera View Presets');
+        const fViews = gui.addFolder('Camera & Export Tools');
         fViews.add(params, 'setPerspective').name('3D Free Orbit');
         fViews.add(params, 'setLookUpAxis').name('2D: Look UP Fork Axis');
         fViews.add(params, 'setLookDownAxis').name('2D: Look DOWN Fork Axis');
         fViews.add(params, 'setSideView').name('Side Parallel View');
+        fViews.add(params, 'exportSTL').name('📥 Download 3D (.STL)');
         fViews.open();
 
         function updateAssembly() {
@@ -755,7 +786,7 @@
             }
         }
 
-        // --- 9. INIT & RENDER LOOP ---
+        // --- 10. INIT & RENDER LOOP ---
         initAssembly();
 
         window.addEventListener('resize', () => {
