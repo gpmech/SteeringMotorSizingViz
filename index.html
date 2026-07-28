@@ -89,6 +89,7 @@
         const BIKE_PRESETS = {
             '2020 Yamaha R1': {
                 forkType: 'inverted',
+                totalForkLength: 750.0,
                 clampPitch: 210.0,
                 clampOffset: 25.0,
                 rakeAngle: 24.0,
@@ -99,8 +100,22 @@
                 forkSealOD: 58.0,
                 innerStanchionOD: 43.0
             },
-            '2015 Yamaha R3': {
+            '2025 Yamaha R3 (USD)': {
+                forkType: 'inverted',
+                totalForkLength: 720.0,
+                clampPitch: 200.0,
+                clampOffset: 35.0,
+                rakeAngle: 25.0,
+                maxBikeLockAngle: 34.0,
+                upperClampOD: 47.0,
+                lowerClampOD: 50.0,
+                midOuterTubeOD: 47.0,
+                forkSealOD: 50.0,
+                innerStanchionOD: 37.0
+            },
+            '2015 Yamaha R3 (RWU)': {
                 forkType: 'traditional',
+                totalForkLength: 725.0,
                 clampPitch: 200.0,
                 clampOffset: 35.0,
                 rakeAngle: 25.0,
@@ -113,6 +128,7 @@
             },
             'Ducati Panigale V4': {
                 forkType: 'inverted',
+                totalForkLength: 740.0,
                 clampPitch: 210.0,
                 clampOffset: 30.0,
                 rakeAngle: 24.5,
@@ -125,6 +141,7 @@
             },
             'BMW S1000RR': {
                 forkType: 'inverted',
+                totalForkLength: 755.0,
                 clampPitch: 210.0,
                 clampOffset: 29.5,
                 rakeAngle: 23.6,
@@ -144,6 +161,7 @@
             chamfer: 18.0,
             vertOffset: 0.0,
             forkHeightFlush: 10.0,
+            totalForkLength: 750.0,
             
             // Asetek Wheelbase Specs
             bodyWidth: 132.0,
@@ -232,7 +250,7 @@
 
         let topClampMesh, lowerClampMesh, leftForkMesh, rightForkMesh, obstructionGroup;
         let overlapHighlightGroup = new THREE.Group();
-        rakeGroup.add(overlapHighlightGroup); // Added to rakeGroup so it stays stationary relative to housing
+        rakeGroup.add(overlapHighlightGroup);
 
         // --- 4. GEOMETRY BUILDERS ---
         function createChamferedProfileShape(w, d, c) {
@@ -311,62 +329,71 @@
 
         function buildForkLeg() {
             const group = new THREE.Group();
-            const topCapZ = params.forkHeightFlush;
+            const topZ = params.forkHeightFlush;
+            const totalL = params.totalForkLength;
+            const bottomZ = topZ - totalL;
 
             if (params.forkType === 'inverted') {
+                const upperL = Math.min(350, totalL * 0.45);
                 const topR = params.upperClampOD / 2;
-                const upperLength = 260;
-                const topSleeveGeom = new THREE.CylinderGeometry(topR, topR, upperLength, 32);
+                const topSleeveGeom = new THREE.CylinderGeometry(topR, topR, upperL, 32);
                 topSleeveGeom.rotateX(Math.PI / 2);
                 const topSleeve = new THREE.Mesh(topSleeveGeom, metalMaterial);
-                topSleeve.position.z = topCapZ - (upperLength / 2);
+                topSleeve.position.z = topZ - (upperL / 2);
                 group.add(topSleeve);
 
                 const midR = params.midOuterTubeOD / 2;
-                const midLength = 240;
-                const midGeom = new THREE.CylinderGeometry(midR, midR, midLength, 32);
+                const midL = Math.min(180, totalL * 0.25);
+                const midZ = topZ - upperL - (midL / 2);
+                const midGeom = new THREE.CylinderGeometry(midR, midR, midL, 32);
                 midGeom.rotateX(Math.PI / 2);
                 const midBody = new THREE.Mesh(midGeom, metalMaterial);
-                midBody.position.z = -230 - (midLength / 2);
+                midBody.position.z = midZ;
                 group.add(midBody);
 
                 const sealR = params.forkSealOD / 2;
-                const sealGeom = new THREE.CylinderGeometry(sealR, sealR, 30, 32);
+                const sealL = 25;
+                const sealZ = topZ - upperL - midL - (sealL / 2);
+                const sealGeom = new THREE.CylinderGeometry(sealR, sealR, sealL, 32);
                 sealGeom.rotateX(Math.PI / 2);
                 const sealCollar = new THREE.Mesh(sealGeom, sealMaterial);
-                sealCollar.position.z = -470 - 15;
+                sealCollar.position.z = sealZ;
                 group.add(sealCollar);
 
                 const chromeR = params.innerStanchionOD / 2;
-                const chromeLength = 245;
-                const innerGeom = new THREE.CylinderGeometry(chromeR, chromeR, chromeLength, 32);
+                const chromeL = Math.max(50, (topZ - upperL - midL - sealL) - bottomZ);
+                const chromeZ = bottomZ + (chromeL / 2);
+                const innerGeom = new THREE.CylinderGeometry(chromeR, chromeR, chromeL, 32);
                 innerGeom.rotateX(Math.PI / 2);
                 const innerStanchion = new THREE.Mesh(innerGeom, chromeMaterial);
-                innerStanchion.position.z = -485 - (chromeLength / 2);
+                innerStanchion.position.z = chromeZ;
                 group.add(innerStanchion);
 
             } else {
                 const stanchionR = params.innerStanchionOD / 2;
-                const upperLength = 480;
-                const upperGeom = new THREE.CylinderGeometry(stanchionR, stanchionR, upperLength, 32);
+                const upperL = totalL * 0.60;
+                const upperGeom = new THREE.CylinderGeometry(stanchionR, stanchionR, upperL, 32);
                 upperGeom.rotateX(Math.PI / 2);
                 const upperStanchion = new THREE.Mesh(upperGeom, chromeMaterial);
-                upperStanchion.position.z = topCapZ - (upperLength / 2);
+                upperStanchion.position.z = topZ - (upperL / 2);
                 group.add(upperStanchion);
 
                 const sealR = params.forkSealOD / 2;
-                const sealGeom = new THREE.CylinderGeometry(sealR, sealR, 30, 32);
+                const sealL = 25;
+                const sealZ = topZ - upperL - (sealL / 2);
+                const sealGeom = new THREE.CylinderGeometry(sealR, sealR, sealL, 32);
                 sealGeom.rotateX(Math.PI / 2);
                 const sealCollar = new THREE.Mesh(sealGeom, sealMaterial);
-                sealCollar.position.z = -470 - 15;
+                sealCollar.position.z = sealZ;
                 group.add(sealCollar);
 
                 const sliderR = params.lowerClampOD / 2;
-                const sliderLength = 230;
-                const sliderGeom = new THREE.CylinderGeometry(sliderR, sliderR, sliderLength, 32);
+                const sliderL = Math.max(50, (topZ - upperL - sealL) - bottomZ);
+                const sliderZ = bottomZ + (sliderL / 2);
+                const sliderGeom = new THREE.CylinderGeometry(sliderR, sliderR, sliderL, 32);
                 sliderGeom.rotateX(Math.PI / 2);
                 const sliderBody = new THREE.Mesh(sliderGeom, metalMaterial);
-                sliderBody.position.z = -500 - (sliderLength / 2);
+                sliderBody.position.z = sliderZ;
                 group.add(sliderBody);
             }
 
@@ -431,14 +458,35 @@
         }
 
         function getForkRadiusAtZ(z) {
+            const topZ = params.forkHeightFlush;
+            const totalL = params.totalForkLength;
+            const bottomZ = topZ - totalL;
+
+            if (z > topZ || z < bottomZ) return 0;
+
             if (params.forkType === 'inverted') {
-                if (z > -230) return params.upperClampOD / 2;
-                if (z > -470) return params.midOuterTubeOD / 2;
-                if (z > -500) return params.forkSealOD / 2;
+                const upperL = Math.min(350, totalL * 0.45);
+                const midL = Math.min(180, totalL * 0.25);
+                const sealL = 25;
+
+                const zUpperBottom = topZ - upperL;
+                const zMidBottom = zUpperBottom - midL;
+                const zSealBottom = zMidBottom - sealL;
+
+                if (z > zUpperBottom) return params.upperClampOD / 2;
+                if (z > zMidBottom) return params.midOuterTubeOD / 2;
+                if (z > zSealBottom) return params.forkSealOD / 2;
                 return params.innerStanchionOD / 2;
+
             } else {
-                if (z > -470) return params.innerStanchionOD / 2;
-                if (z > -500) return params.forkSealOD / 2;
+                const upperL = totalL * 0.60;
+                const sealL = 25;
+
+                const zUpperBottom = topZ - upperL;
+                const zSealBottom = zUpperBottom - sealL;
+
+                if (z > zUpperBottom) return params.innerStanchionOD / 2;
+                if (z > zSealBottom) return params.forkSealOD / 2;
                 return params.lowerClampOD / 2;
             }
         }
@@ -462,7 +510,6 @@
         }
 
         function evaluateClearanceAtAngle(testAngleDeg) {
-            // Three.js steerGroup.rotation.z is positive counter-clockwise around +Z
             const rad = THREE.MathUtils.degToRad(testAngleDeg);
             const cos = Math.cos(rad);
             const sin = Math.sin(rad);
@@ -470,15 +517,12 @@
             const pitchHalf = params.clampPitch / 2;
             const offset = params.clampOffset;
 
-            // RIGHT FORK INITIAL UNROTATED LOCAL POSITION: ( pitchHalf, offset )
             const rx = pitchHalf * cos - offset * sin;
             const ry = pitchHalf * sin + offset * cos;
 
-            // LEFT FORK INITIAL UNROTATED LOCAL POSITION:  (-pitchHalf, offset )
             const lx = -pitchHalf * cos - offset * sin;
             const ly = -pitchHalf * sin + offset * cos;
 
-            // Z-Bounds matching 3D scene precisely
             const zBase = -210 - params.vertOffset;
             const zQrBottom = zBase - params.qrShaftLength;
             const zTaperBottom = zQrBottom - params.frontTaperLength;
@@ -717,6 +761,7 @@
             if (BIKE_PRESETS[presetName]) {
                 const p = BIKE_PRESETS[presetName];
                 params.forkType = p.forkType;
+                params.totalForkLength = p.totalForkLength;
                 params.clampPitch = p.clampPitch;
                 params.clampOffset = p.clampOffset;
                 params.rakeAngle = p.rakeAngle;
@@ -740,6 +785,7 @@
 
         const fBike = gui.addFolder('Motorcycle Geometry Specs');
         fBike.add(params, 'forkType', { 'Inverted (USD)': 'inverted', 'Traditional (Right-Side Up)': 'traditional' }).name('Fork Configuration').listen().onChange(updateAssembly);
+        fBike.add(params, 'totalForkLength', 500, 900, 1).name('Total Fork Length (mm)').listen().onChange(updateAssembly);
         fBike.add(params, 'clampPitch', 150, 250, 1).name('Fork Pitch (mm)').listen().onChange(updateAssembly);
         fBike.add(params, 'clampOffset', 10, 60, 1).name('Clamp Offset (mm)').listen().onChange(updateAssembly);
         fBike.add(params, 'rakeAngle', 15, 35, 0.5).name('Rake Angle (°)').listen().onChange(updateAssembly);
