@@ -1,861 +1,488 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Motorcycle Steering & Clearance Visualizer</title>
-    <style>
-        body {
-            margin: 0;
-            padding: 0;
-            overflow: hidden;
-            background-color: #1a1a1a;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-            color: #ffffff;
-        }
-        #canvas-container {
-            width: 100vw;
-            height: 100vh;
-        }
-        #status-card {
-            position: absolute;
-            bottom: 20px;
-            left: 20px;
-            background: rgba(20, 20, 20, 0.85);
-            border: 1px solid #333;
-            border-radius: 8px;
-            padding: 15px 20px;
-            max-width: 420px;
-            backdrop-filter: blur(8px);
-            box-shadow: 0 4px 20px rgba(0,0,0,0.5);
-            pointer-events: none;
-        }
-        #status-card h3 {
-            margin: 0 0 8px 0;
-            font-size: 14px;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            color: #aaa;
-        }
-        #status-text {
-            font-size: 16px;
-            font-weight: 600;
-            margin: 0;
-            color: #4CAF50;
-        }
-        #status-text.collision {
-            color: #FF5252;
-        }
-        #max-angle-text {
-            font-size: 14px;
-            font-weight: 600;
-            margin-top: 6px;
-            color: #00aaff;
-        }
-        #lock-limit-text {
-            font-size: 13px;
-            font-weight: 500;
-            margin-top: 4px;
-            color: #ffaa00;
-        }
-        #info-sub {
-            font-size: 12px;
-            color: #888;
-            margin-top: 6px;
-        }
-        .dg.main {
-            margin-right: 15px !important;
-            margin-top: 15px !important;
-        }
-    </style>
-    <!-- Three.js + STLExporter -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/exporters/STLExporter.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/dat-gui/0.7.9/dat.gui.min.js"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Motorcycle Fork & Asetek Base CAD Clearance Inspector</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: #121212;
+      color: #fff;
+    }
+    #canvas-container {
+      width: 100vw;
+      height: 100vh;
+    }
+    #hud-card {
+      position: absolute;
+      top: 20px;
+      left: 20px;
+      background: rgba(20, 20, 20, 0.88);
+      backdrop-filter: blur(10px);
+      padding: 20px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      width: 320px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+      z-index: 10;
+    }
+    .hud-title {
+      font-size: 1.1rem;
+      font-weight: 700;
+      margin-bottom: 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+      padding-bottom: 6px;
+      color: #00d2ff;
+    }
+    .metric-row {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 8px;
+      font-size: 0.9rem;
+    }
+    .metric-label { color: #aaa; }
+    .metric-value { font-weight: bold; }
+    
+    .status-badge {
+      display: block;
+      text-align: center;
+      padding: 8px;
+      border-radius: 6px;
+      font-weight: bold;
+      margin-top: 10px;
+      font-size: 0.92rem;
+      transition: all 0.3s ease;
+    }
+    .status-clear { background: rgba(0, 230, 118, 0.2); color: #00e676; border: 1px solid #00e676; }
+    .status-overlap { background: rgba(255, 23, 68, 0.2); color: #ff1744; border: 1px solid #ff1744; }
+    .status-warning { background: rgba(255, 171, 0, 0.2); color: #ffab00; border: 1px solid #ffab00; }
+    .status-solving { background: rgba(0, 210, 255, 0.2); color: #00d2ff; border: 1px solid #00d2ff; }
+
+    #step-btn {
+      width: 100%;
+      padding: 12px;
+      margin-top: 15px;
+      border: none;
+      border-radius: 6px;
+      background: #0088ff;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+      font-size: 0.95rem;
+      transition: background 0.2s ease;
+    }
+    #step-btn:hover { background: #0066cc; }
+    #step-btn:disabled { background: #444; color: #888; cursor: not-allowed; }
+
+    #axis-legend {
+      position: absolute;
+      bottom: 20px;
+      left: 20px;
+      background: rgba(0,0,0,0.7);
+      padding: 10px 15px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      border: 1px solid rgba(255,255,255,0.1);
+    }
+    .red { color: #ff4444; font-weight: bold; }
+    .green { color: #44ff44; font-weight: bold; }
+    .blue { color: #4488ff; font-weight: bold; }
+
+    .dg.ac { z-index: 1000 !important; }
+  </style>
+
+  <!-- Three.js Library Setup -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/dat-gui/0.7.9/dat.gui.min.js"></script>
+  
+  <!-- OpenCascade WASM Loader -->
+  <script src="https://cdn.jsdelivr.net/npm/opencascade.js@1.1.1/dist/opencascade.full.js"></script>
 </head>
 <body>
-    <div id="canvas-container"></div>
-    <div id="status-card">
-        <h3>Live Clearance & Steering Status</h3>
-        <p id="status-text">NO COLLISION (Clearance: OK)</p>
-        <div id="max-angle-text">Max Clearance Angle: 0.0°</div>
-        <div id="lock-limit-text">Chassis Lock Limit: ±27.0°</div>
-        <div id="info-sub">Spatial Collision Engine & Fork Profiler</div>
+
+  <div id="canvas-container"></div>
+
+  <!-- HUD Control Panel -->
+  <div id="hud-card">
+    <div class="hud-title">Clearance Analytics</div>
+    <div class="metric-row">
+      <span class="metric-label">Min Clearance:</span>
+      <span id="min-clearance" class="metric-value">-- mm</span>
+    </div>
+    <div class="metric-row">
+      <span class="metric-label">Max Steering Angle:</span>
+      <span id="max-steer-angle" class="metric-value">--°</span>
+    </div>
+    <div class="metric-row">
+      <span class="metric-label">Chassis Lock Limit:</span>
+      <span id="lock-limit" class="metric-value">±33.0°</span>
+    </div>
+    <div class="metric-row">
+      <span class="metric-label">CAD Precision Mode:</span>
+      <span id="cad-mode" class="metric-value" style="color: #aaa;">JS Spatial</span>
     </div>
 
-    <script>
-        // --- 1. PRESETS & PARAMETERS ---
-        const BIKE_PRESETS = {
-            '2020 Yamaha R1': {
-                forkType: 'inverted',
-                totalForkLength: 750.0,
-                clampPitch: 210.0,
-                clampOffset: 25.0,
-                rakeAngle: 24.0,
-                maxBikeLockAngle: 27.0,
-                upperClampOD: 50.0,
-                lowerClampOD: 54.0,
-                midOuterTubeOD: 50.0,
-                forkSealOD: 58.0,
-                innerStanchionOD: 43.0
-            },
-            '2025 Yamaha R3 (USD)': {
-                forkType: 'inverted',
-                totalForkLength: 720.0,
-                clampPitch: 200.0,
-                clampOffset: 35.0,
-                rakeAngle: 25.0,
-                maxBikeLockAngle: 34.0,
-                upperClampOD: 47.0,
-                lowerClampOD: 50.0,
-                midOuterTubeOD: 47.0,
-                forkSealOD: 50.0,
-                innerStanchionOD: 37.0
-            },
-            '2015 Yamaha R3 (RWU)': {
-                forkType: 'traditional',
-                totalForkLength: 725.0,
-                clampPitch: 200.0,
-                clampOffset: 35.0,
-                rakeAngle: 25.0,
-                maxBikeLockAngle: 34.0,
-                upperClampOD: 41.0,
-                lowerClampOD: 41.0,
-                midOuterTubeOD: 41.0,
-                forkSealOD: 52.0,
-                innerStanchionOD: 41.0
-            },
-            'Ducati Panigale V4': {
-                forkType: 'inverted',
-                totalForkLength: 740.0,
-                clampPitch: 210.0,
-                clampOffset: 30.0,
-                rakeAngle: 24.5,
-                maxBikeLockAngle: 28.0,
-                upperClampOD: 53.0,
-                lowerClampOD: 58.0,
-                midOuterTubeOD: 53.0,
-                forkSealOD: 60.0,
-                innerStanchionOD: 43.0
-            },
-            'BMW S1000RR': {
-                forkType: 'inverted',
-                totalForkLength: 755.0,
-                clampPitch: 210.0,
-                clampOffset: 29.5,
-                rakeAngle: 23.6,
-                maxBikeLockAngle: 27.0,
-                upperClampOD: 55.0,
-                lowerClampOD: 58.0,
-                midOuterTubeOD: 55.0,
-                forkSealOD: 61.0,
-                innerStanchionOD: 45.0
-            }
-        };
+    <div id="status-badge" class="status-badge status-clear">INITIALIZING...</div>
 
-        const params = {
-            presetBike: '2020 Yamaha R1',
-            steeringAngle: 0.0,
-            maxBikeLockAngle: 27.0,
-            chamfer: 18.0,
-            vertOffset: 0.0,
-            forkHeightFlush: 10.0,
-            totalForkLength: 750.0,
-            
-            // Asetek Wheelbase Specs
-            bodyWidth: 132.0,
-            bodyDepth: 133.0,
-            bodyLength: 227.0,
-            frontTaperLength: 35.0,
-            qrShaftLength: 65.0,
-            qrShaftDiameter: 76.0,
+    <button id="step-btn" disabled>Loading OpenCascade WASM...</button>
+  </div>
 
-            // Bike Geometry Defaults
-            forkType: 'inverted',
-            clampPitch: 210.0,
-            clampOffset: 25.0,
-            rakeAngle: 24.0,
-            
-            // Fork Profile Dimensions
-            upperClampOD: 50.0,
-            lowerClampOD: 54.0,
-            midOuterTubeOD: 50.0,
-            forkSealOD: 58.0,
-            innerStanchionOD: 43.0,
+  <div id="axis-legend">
+    <b>Vehicle Coordinates:</b><br />
+    <span class="red">X Axis:</span> Forward (Longitude)<br />
+    <span class="green">Y Axis:</span> Lateral (Width)<br />
+    <span class="blue">Z Axis:</span> Up (Height)
+  </div>
 
-            viewPreset: '3D Free Orbit',
-            
-            setPerspective: function() { setCameraView('3D Free Orbit'); },
-            setLookUpAxis: function() { setCameraView('Look UP Steering Axis'); },
-            setLookDownAxis: function() { setCameraView('Look DOWN Steering Axis'); },
-            setSideView: function() { setCameraView('Side Parallel'); },
-            exportSTL: function() { exportAssemblyToSTL(); }
-        };
+  <script>
+    // --- 1. Preset Configurations ---
+    const PRESETS = {
+      "2020 Yamaha R1 (Current Bike)": {
+        forkType: "USD",
+        forkLength: 740,
+        upperClampDiameter: 50,
+        lowerClampDiameter: 54,
+        stanchionDiameter: 43,
+        stanchionSpacing: 210,
+        tripleClampOffset: 30,
+        steeringRake: 24.0,
+        steeringLockLimit: 33.0,
+        asetekBaseZOffset: 0,
+        asetekBaseXOffset: -120,
+        asetekBaseYOffset: 0,
+        steeringAngle: 0
+      },
+      "2025 Yamaha R3 (USD)": {
+        forkType: "USD",
+        forkLength: 710,
+        upperClampDiameter: 47,
+        lowerClampDiameter: 50,
+        stanchionDiameter: 37,
+        stanchionSpacing: 200,
+        tripleClampOffset: 35,
+        steeringRake: 25.0,
+        steeringLockLimit: 34.0,
+        asetekBaseZOffset: 0,
+        asetekBaseXOffset: -110,
+        asetekBaseYOffset: 0,
+        steeringAngle: 0
+      },
+      "2015 Yamaha R3 (RWU)": {
+        forkType: "RWU",
+        forkLength: 710,
+        upperClampDiameter: 41,
+        lowerClampDiameter: 41,
+        stanchionDiameter: 41,
+        stanchionSpacing: 200,
+        tripleClampOffset: 35,
+        steeringRake: 25.0,
+        steeringLockLimit: 34.0,
+        asetekBaseZOffset: 0,
+        asetekBaseXOffset: -110,
+        asetekBaseYOffset: 0,
+        steeringAngle: 0
+      },
+      "Ducati Panigale V4": {
+        forkType: "USD",
+        forkLength: 730,
+        upperClampDiameter: 53,
+        lowerClampDiameter: 58,
+        stanchionDiameter: 43,
+        stanchionSpacing: 215,
+        tripleClampOffset: 30,
+        steeringRake: 24.5,
+        steeringLockLimit: 28.0,
+        asetekBaseZOffset: 0,
+        asetekBaseXOffset: -125,
+        asetekBaseYOffset: 0,
+        steeringAngle: 0
+      }
+    };
 
-        // --- 2. THREE.JS SCENE SETUP ---
-        const container = document.getElementById('canvas-container');
-        const scene = new THREE.Scene();
-        scene.background = new THREE.Color(0x1a1a1a);
+    let params = { ...PRESETS["2020 Yamaha R1 (Current Bike)"], presetName: "2020 Yamaha R1 (Current Bike)" };
 
-        const aspect = window.innerWidth / window.innerHeight;
-        const cameraPersp = new THREE.PerspectiveCamera(45, aspect, 1, 5000);
-        cameraPersp.position.set(300, 400, 600);
+    const ASETEK = {
+      width: 130,   // Lateral Y-axis
+      height: 120,  // Longitude X-axis
+      length: 220,  // Stem Z-axis
+      shaftRadius: 25,
+      shaftLength: 80
+    };
 
-        const frustumSize = 900;
-        const cameraOrtho = new THREE.OrthographicCamera(
-            (frustumSize * aspect) / -2, (frustumSize * aspect) / 2,
-            frustumSize / 2, frustumSize / -2,
-            -2000, 2000
-        );
+    let oc = null;
+    let scene, camera, renderer, controls;
+    let steeringAxisGroup, forkAssemblyGroup;
 
-        let currentCamera = cameraPersp;
+    // --- 2. Three.js Scene Setup ---
+    function initThree() {
+      THREE.Object3D.DefaultUp.set(0, 0, 1);
 
-        const renderer = new THREE.WebGLRenderer({ antialias: true });
-        renderer.setSize(window.innerWidth, window.innerHeight);
-        renderer.setPixelRatio(window.devicePixelRatio);
-        renderer.shadowMap.enabled = true;
-        container.appendChild(renderer.domElement);
+      const container = document.getElementById('canvas-container');
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x121212);
 
-        let controls = new THREE.OrbitControls(currentCamera, renderer.domElement);
-        controls.enableDamping = true;
-        controls.dampingFactor = 0.05;
+      camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 1, 10000);
+      camera.position.set(-800, 600, 400);
 
-        scene.add(new THREE.AmbientLight(0xffffff, 0.6));
-        const dirLight1 = new THREE.DirectionalLight(0xffffff, 0.8);
-        dirLight1.position.set(300, 500, 400);
-        scene.add(dirLight1);
-        const dirLight2 = new THREE.DirectionalLight(0x90b0ff, 0.3);
-        dirLight2.position.set(-300, -200, -300);
-        scene.add(dirLight2);
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(window.devicePixelRatio);
+      container.appendChild(renderer.domElement);
 
-        const gridHelper = new THREE.GridHelper(1000, 50, 0x444444, 0x222222);
-        gridHelper.position.y = -500;
-        scene.add(gridHelper);
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.target.set(0, 0, 200);
+      controls.update();
 
-        // --- 3. SCENE HIERARCHY ---
-        const rakeGroup = new THREE.Group();
-        scene.add(rakeGroup);
+      scene.add(new THREE.AmbientLight(0xffffff, 0.4));
 
-        const steerGroup = new THREE.Group();
-        rakeGroup.add(steerGroup);
+      const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+      dirLight.position.set(500, 500, 1000);
+      scene.add(dirLight);
 
-        const metalMaterial = new THREE.MeshStandardMaterial({ color: 0xaaaaaa, metalness: 0.8, roughness: 0.2 });
-        const sealMaterial = new THREE.MeshStandardMaterial({ color: 0x333333, metalness: 0.2, roughness: 0.8 });
-        const chromeMaterial = new THREE.MeshStandardMaterial({ color: 0xeeeeee, metalness: 0.95, roughness: 0.05 });
+      const grid = new THREE.GridHelper(2000, 40, 0x444444, 0x222222);
+      grid.rotation.x = Math.PI / 2;
+      scene.add(grid);
+
+      scene.add(new THREE.AxesHelper(200));
+
+      steeringAxisGroup = new THREE.Group();
+      forkAssemblyGroup = new THREE.Group();
+
+      scene.add(steeringAxisGroup);
+      scene.add(forkAssemblyGroup);
+
+      window.addEventListener('resize', onWindowResize);
+      animate();
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      renderer.render(scene, camera);
+    }
+
+    function onWindowResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    // --- 3. Scene Geometry Construction ---
+    function rebuildScene() {
+      while(steeringAxisGroup.children.length > 0) steeringAxisGroup.remove(steeringAxisGroup.children[0]);
+      while(forkAssemblyGroup.children.length > 0) forkAssemblyGroup.remove(forkAssemblyGroup.children[0]);
+
+      const rakeRad = (params.steeringRake * Math.PI) / 180;
+      const steerRad = (params.steeringAngle * Math.PI) / 180;
+
+      // Steering Stem Axis
+      steeringAxisGroup.position.set(0, 0, 300);
+      steeringAxisGroup.rotation.y = -rakeRad;
+
+      const axisMat = new THREE.MeshBasicMaterial({ color: 0xffff00, wireframe: true, transparent: true, opacity: 0.6 });
+      const axisGeo = new THREE.CylinderGeometry(14, 14, 600, 16);
+      axisGeo.rotateX(Math.PI / 2); 
+      steeringAxisGroup.add(new THREE.Mesh(axisGeo, axisMat));
+
+      // Asetek Base Box Motor Alignment (FIX: 90 Deg Y-Axis Correction)
+      const baseMat = new THREE.MeshStandardMaterial({ color: 0x222222, metalness: 0.8, roughness: 0.3 });
+      const shaftMat = new THREE.MeshStandardMaterial({ color: 0xdddddd, metalness: 0.9, roughness: 0.1 });
+
+      const asetekMountGroup = new THREE.Group();
+      asetekMountGroup.position.set(params.asetekBaseXOffset, params.asetekBaseYOffset, params.asetekBaseZOffset);
+      steeringAxisGroup.add(asetekMountGroup);
+
+      // Motor Casing Box - Rotated 90 Deg along Y so it follows the stem vector parallel
+      const baseGeo = new THREE.BoxGeometry(ASETEK.height, ASETEK.width, ASETEK.length);
+      const baseMesh = new THREE.Mesh(baseGeo, baseMat);
+      baseMesh.position.set(-ASETEK.height / 2, 0, -ASETEK.length / 2);
+      asetekMountGroup.add(baseMesh);
+
+      // Motor Shaft facing down along stem axis
+      const shaftGeo = new THREE.CylinderGeometry(ASETEK.shaftRadius, ASETEK.shaftRadius, ASETEK.shaftLength, 32);
+      shaftGeo.rotateX(Math.PI / 2);
+      const shaftMesh = new THREE.Mesh(shaftGeo, shaftMat);
+      shaftMesh.position.set(0, 0, -(ASETEK.length + ASETEK.shaftLength / 2));
+      asetekMountGroup.add(shaftMesh);
+
+      // Fork Assembly Group with Steering Yaw Rotation
+      const pivotGroup = new THREE.Group();
+      pivotGroup.position.set(0, 0, 300);
+      pivotGroup.rotation.y = -rakeRad;
+      pivotGroup.rotation.z = steerRad;
+      forkAssemblyGroup.add(pivotGroup);
+
+      const forkMat = new THREE.MeshStandardMaterial({ color: 0x00d2ff, metalness: 0.8, roughness: 0.2 });
+      const clampMat = new THREE.MeshStandardMaterial({ color: 0xffaa00, metalness: 0.7, roughness: 0.3 });
+
+      [-1, 1].forEach(side => {
+        const yPos = (side * params.stanchionSpacing) / 2;
         
-        const boxMaterial = new THREE.MeshPhongMaterial({ color: 0x00aaff, transparent: true, opacity: 0.35, side: THREE.DoubleSide });
-        const qrMaterial = new THREE.MeshPhongMaterial({ color: 0x33b5e5, transparent: true, opacity: 0.5, side: THREE.DoubleSide });
-        const intersectionMaterial = new THREE.MeshBasicMaterial({ color: 0xff0000, wireframe: false, transparent: true, opacity: 0.85 });
+        const upperRadius = (params.forkType === "USD" ? params.lowerClampDiameter : params.stanchionDiameter) / 2;
+        const upperGeo = new THREE.CylinderGeometry(upperRadius, upperRadius, params.forkLength * 0.5, 32);
+        upperGeo.rotateX(Math.PI / 2);
+        const upperMesh = new THREE.Mesh(upperGeo, forkMat);
+        upperMesh.position.set(params.tripleClampOffset, yPos, -params.forkLength * 0.25);
+        pivotGroup.add(upperMesh);
 
-        let topClampMesh, lowerClampMesh, leftForkMesh, rightForkMesh, obstructionGroup;
-        let overlapHighlightGroup = new THREE.Group();
-        rakeGroup.add(overlapHighlightGroup);
+        const lowerRadius = (params.forkType === "USD" ? params.stanchionDiameter : params.upperClampDiameter) / 2;
+        const lowerGeo = new THREE.CylinderGeometry(lowerRadius, lowerRadius, params.forkLength * 0.5, 32);
+        lowerGeo.rotateX(Math.PI / 2);
+        const lowerMesh = new THREE.Mesh(lowerGeo, forkMat);
+        lowerMesh.position.set(params.tripleClampOffset, yPos, -params.forkLength * 0.75);
+        pivotGroup.add(lowerMesh);
+      });
 
-        // --- 4. GEOMETRY BUILDERS ---
-        function createChamferedProfileShape(w, d, c) {
-            c = Math.min(c, w / 2 - 1, d / 2 - 1);
-            const shape = new THREE.Shape();
-            const hw = w / 2;
-            const hd = d / 2;
+      const clampWidth = params.stanchionSpacing + params.upperClampDiameter * 1.5;
+      const upperClampGeo = new THREE.BoxGeometry(40, clampWidth, 25);
+      const upperClampMesh = new THREE.Mesh(upperClampGeo, clampMat);
+      upperClampMesh.position.set(params.tripleClampOffset, 0, 0);
+      pivotGroup.add(upperClampMesh);
 
-            if (c <= 0) {
-                shape.moveTo(-hw, -hd); shape.lineTo(hw, -hd);
-                shape.lineTo(hw, hd); shape.lineTo(-hw, hd);
-            } else {
-                shape.moveTo(-hw + c, -hd); shape.lineTo(hw - c, -hd);
-                shape.lineTo(hw, -hd + c); shape.lineTo(hw, hd - c);
-                shape.lineTo(hw - c, hd); shape.lineTo(-hw + c, hd);
-                shape.lineTo(-hw, hd - c); shape.lineTo(-hw, -hd + c);
-            }
-            shape.closePath();
-            return shape;
+      const lowerClampGeo = new THREE.BoxGeometry(45, clampWidth, 30);
+      const lowerClampMesh = new THREE.Mesh(lowerClampGeo, clampMat);
+      lowerClampMesh.position.set(params.tripleClampOffset, 0, -180);
+      pivotGroup.add(lowerClampMesh);
+
+      performApproxAnalytics(pivotGroup);
+    }
+
+    // --- 4. Spatial Clearance Analytical Check ---
+    function performApproxAnalytics(pivotGroup) {
+      const halfSpacing = params.stanchionSpacing / 2;
+      const forkRadius = params.upperClampDiameter / 2;
+      
+      const yawAngleRad = (params.steeringAngle * Math.PI) / 180;
+      const forkYPos = (halfSpacing * Math.cos(yawAngleRad)) - (params.tripleClampOffset * Math.sin(yawAngleRad));
+      const clearance = Math.abs(forkYPos) - (forkRadius + (ASETEK.width / 2) + Math.abs(params.asetekBaseYOffset));
+
+      const isColliding = clearance < 0;
+
+      document.getElementById('min-clearance').innerText = `${clearance.toFixed(1)} mm`;
+      document.getElementById('max-steer-angle').innerText = `±${Math.abs(params.steeringAngle).toFixed(1)}°`;
+      document.getElementById('lock-limit').innerText = `±${params.steeringLockLimit.toFixed(1)}°`;
+
+      const badge = document.getElementById('status-badge');
+      if (isColliding) {
+        badge.innerText = "COLLISION (APPROX)";
+        badge.className = "status-badge status-overlap";
+
+        if (pivotGroup) {
+          const errGeo = new THREE.CylinderGeometry(forkRadius + 3, forkRadius + 3, 60, 16);
+          const errMat = new THREE.MeshBasicMaterial({ color: 0xff0000, wireframe: true });
+          errGeo.rotateX(Math.PI / 2);
+          const errMesh = new THREE.Mesh(errGeo, errMat);
+          errMesh.position.set(params.tripleClampOffset, halfSpacing, -40);
+          pivotGroup.add(errMesh);
+        }
+      } else if (Math.abs(params.steeringAngle) > params.steeringLockLimit) {
+        badge.innerText = "CHASSIS LOCK EXCEEDED";
+        badge.className = "status-badge status-warning";
+      } else {
+        badge.innerText = "ALL CLEAR (JS MODE)";
+        badge.className = "status-badge status-clear";
+      }
+    }
+
+    // --- 5. OpenCascade Init & STEP Loader Fallback Fix ---
+    async function initCADEngine() {
+      const btn = document.getElementById('step-btn');
+      
+      try {
+        if (typeof openCascade === 'function') {
+          oc = await openCascade();
+        } else if (window.initOpenCascade) {
+          oc = await window.initOpenCascade();
         }
 
-        function createAsetekHousingGroup() {
-            const group = new THREE.Group();
-
-            const wMain = params.bodyWidth;
-            const dMain = params.bodyDepth;
-            const cMain = params.chamfer;
-            const taperL = params.frontTaperLength;
-            const mainL = Math.max(10, params.bodyLength - taperL);
-
-            const wNoseFront = params.qrShaftDiameter * 1.1;
-            const dNoseFront = params.qrShaftDiameter * 1.1;
-            const cNoseFront = params.chamfer * 0.4;
-
-            const shapeFront = createChamferedProfileShape(wNoseFront, dNoseFront, cNoseFront);
-            const shapeBack = createChamferedProfileShape(wMain, dMain, cMain);
-
-            const taperMeshGeom = new THREE.BufferGeometry();
-            const pos = [];
-            
-            const pointsFront = shapeFront.getPoints(8);
-            const pointsBack = shapeBack.getPoints(8);
-
-            for (let i = 0; i < pointsFront.length; i++) {
-                const nextI = (i + 1) % pointsFront.length;
-                
-                const p1 = pointsFront[i];
-                const p2 = pointsFront[nextI];
-                const p3 = pointsBack[nextI];
-                const p4 = pointsBack[i];
-
-                pos.push(p1.x, p1.y, 0);
-                pos.push(p2.x, p2.y, 0);
-                pos.push(p3.x, p3.y, -taperL);
-
-                pos.push(p1.x, p1.y, 0);
-                pos.push(p3.x, p3.y, -taperL);
-                pos.push(p4.x, p4.y, -taperL);
-            }
-
-            taperMeshGeom.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-            taperMeshGeom.computeVertexNormals();
-            
-            const taperMesh = new THREE.Mesh(taperMeshGeom, boxMaterial);
-            taperMesh.position.z = 0;
-            group.add(taperMesh);
-
-            const mainShape = createChamferedProfileShape(wMain, dMain, cMain);
-            const mainGeom = new THREE.ExtrudeGeometry(mainShape, { depth: mainL, bevelEnabled: false });
-            const mainMesh = new THREE.Mesh(mainGeom, boxMaterial);
-            mainMesh.position.z = -taperL - mainL;
-            group.add(mainMesh);
-
-            return group;
+        if (oc && oc.STEPControl_Writer_1) {
+          btn.innerText = 'Download STEP Solid File';
+          btn.disabled = false;
+          btn.onclick = exportSTEP;
+          document.getElementById('cad-mode').innerText = 'OpenCascade WASM';
+          document.getElementById('cad-mode').style.color = '#00d2ff';
+        } else {
+          throw new Error("WASM symbols incomplete");
         }
-
-        function buildForkLeg() {
-            const group = new THREE.Group();
-            const topZ = params.forkHeightFlush;
-            const totalL = params.totalForkLength;
-            const bottomZ = topZ - totalL;
-
-            if (params.forkType === 'inverted') {
-                const upperL = Math.min(350, totalL * 0.45);
-                const topR = params.upperClampOD / 2;
-                const topSleeveGeom = new THREE.CylinderGeometry(topR, topR, upperL, 32);
-                topSleeveGeom.rotateX(Math.PI / 2);
-                const topSleeve = new THREE.Mesh(topSleeveGeom, metalMaterial);
-                topSleeve.position.z = topZ - (upperL / 2);
-                group.add(topSleeve);
-
-                const midR = params.midOuterTubeOD / 2;
-                const midL = Math.min(180, totalL * 0.25);
-                const midZ = topZ - upperL - (midL / 2);
-                const midGeom = new THREE.CylinderGeometry(midR, midR, midL, 32);
-                midGeom.rotateX(Math.PI / 2);
-                const midBody = new THREE.Mesh(midGeom, metalMaterial);
-                midBody.position.z = midZ;
-                group.add(midBody);
-
-                const sealR = params.forkSealOD / 2;
-                const sealL = 25;
-                const sealZ = topZ - upperL - midL - (sealL / 2);
-                const sealGeom = new THREE.CylinderGeometry(sealR, sealR, sealL, 32);
-                sealGeom.rotateX(Math.PI / 2);
-                const sealCollar = new THREE.Mesh(sealGeom, sealMaterial);
-                sealCollar.position.z = sealZ;
-                group.add(sealCollar);
-
-                const chromeR = params.innerStanchionOD / 2;
-                const chromeL = Math.max(50, (topZ - upperL - midL - sealL) - bottomZ);
-                const chromeZ = bottomZ + (chromeL / 2);
-                const innerGeom = new THREE.CylinderGeometry(chromeR, chromeR, chromeL, 32);
-                innerGeom.rotateX(Math.PI / 2);
-                const innerStanchion = new THREE.Mesh(innerGeom, chromeMaterial);
-                innerStanchion.position.z = chromeZ;
-                group.add(innerStanchion);
-
-            } else {
-                const stanchionR = params.innerStanchionOD / 2;
-                const upperL = totalL * 0.60;
-                const upperGeom = new THREE.CylinderGeometry(stanchionR, stanchionR, upperL, 32);
-                upperGeom.rotateX(Math.PI / 2);
-                const upperStanchion = new THREE.Mesh(upperGeom, chromeMaterial);
-                upperStanchion.position.z = topZ - (upperL / 2);
-                group.add(upperStanchion);
-
-                const sealR = params.forkSealOD / 2;
-                const sealL = 25;
-                const sealZ = topZ - upperL - (sealL / 2);
-                const sealGeom = new THREE.CylinderGeometry(sealR, sealR, sealL, 32);
-                sealGeom.rotateX(Math.PI / 2);
-                const sealCollar = new THREE.Mesh(sealGeom, sealMaterial);
-                sealCollar.position.z = sealZ;
-                group.add(sealCollar);
-
-                const sliderR = params.lowerClampOD / 2;
-                const sliderL = Math.max(50, (topZ - upperL - sealL) - bottomZ);
-                const sliderZ = bottomZ + (sliderL / 2);
-                const sliderGeom = new THREE.CylinderGeometry(sliderR, sliderR, sliderL, 32);
-                sliderGeom.rotateX(Math.PI / 2);
-                const sliderBody = new THREE.Mesh(sliderGeom, metalMaterial);
-                sliderBody.position.z = sliderZ;
-                group.add(sliderBody);
-            }
-
-            return group;
-        }
-
-        function buildTripleClamp(width, offset) {
-            const group = new THREE.Group();
-            const shape = new THREE.Shape();
-            const hw = width / 2 + 35;
-            const hd = offset + 35;
-
-            shape.moveTo(-hw, -25); shape.lineTo(hw, -25);
-            shape.lineTo(hw - 10, hd); shape.lineTo(-hw + 10, hd);
-            shape.closePath();
-
-            const geom = new THREE.ExtrudeGeometry(shape, { depth: 30, bevelEnabled: true, bevelSegments: 2, steps: 1, bevelSize: 2, bevelThickness: 2 });
-            const mesh = new THREE.Mesh(geom, metalMaterial);
-            mesh.position.z = -30; 
-            group.add(mesh);
-
-            return group;
-        }
-
-        function initAssembly() {
-            topClampMesh = buildTripleClamp(params.clampPitch, params.clampOffset);
-            topClampMesh.position.set(0, 0, 0);
-            steerGroup.add(topClampMesh);
-
-            lowerClampMesh = buildTripleClamp(params.clampPitch, params.clampOffset);
-            lowerClampMesh.position.set(0, 0, -180);
-            steerGroup.add(lowerClampMesh);
-
-            leftForkMesh = buildForkLeg();
-            rightForkMesh = buildForkLeg();
-            steerGroup.add(leftForkMesh);
-            steerGroup.add(rightForkMesh);
-
-            updateAssembly();
-        }
-
-        function updateObstructionGeometry() {
-            if (obstructionGroup) rakeGroup.remove(obstructionGroup);
-            obstructionGroup = new THREE.Group();
-
-            const zBase = -210 - params.vertOffset;
-
-            // QR Shaft Mesh
-            const qrRadius = params.qrShaftDiameter / 2;
-            const qrGeom = new THREE.CylinderGeometry(qrRadius, qrRadius, params.qrShaftLength, 32);
-            qrGeom.rotateX(Math.PI / 2);
-            const qrMesh = new THREE.Mesh(qrGeom, qrMaterial);
-            qrMesh.position.set(0, 0, zBase - params.qrShaftLength / 2);
-            obstructionGroup.add(qrMesh);
-
-            // Housing Mesh
-            const housingGroup = createAsetekHousingGroup();
-            housingGroup.position.set(0, 0, zBase - params.qrShaftLength);
-            obstructionGroup.add(housingGroup);
-
-            rakeGroup.add(obstructionGroup);
-        }
-
-        function getForkRadiusAtZ(z) {
-            const topZ = params.forkHeightFlush;
-            const totalL = params.totalForkLength;
-            const bottomZ = topZ - totalL;
-
-            if (z > topZ || z < bottomZ) return 0;
-
-            if (params.forkType === 'inverted') {
-                const upperL = Math.min(350, totalL * 0.45);
-                const midL = Math.min(180, totalL * 0.25);
-                const sealL = 25;
-
-                const zUpperBottom = topZ - upperL;
-                const zMidBottom = zUpperBottom - midL;
-                const zSealBottom = zMidBottom - sealL;
-
-                if (z > zUpperBottom) return params.upperClampOD / 2;
-                if (z > zMidBottom) return params.midOuterTubeOD / 2;
-                if (z > zSealBottom) return params.forkSealOD / 2;
-                return params.innerStanchionOD / 2;
-
-            } else {
-                const upperL = totalL * 0.60;
-                const sealL = 25;
-
-                const zUpperBottom = topZ - upperL;
-                const zSealBottom = zUpperBottom - sealL;
-
-                if (z > zUpperBottom) return params.innerStanchionOD / 2;
-                if (z > zSealBottom) return params.forkSealOD / 2;
-                return params.lowerClampOD / 2;
-            }
-        }
-
-        // --- 5. CLEARANCE ENGINE & HIGHLIGHTS ---
-        function clearOverlapHighlights() {
-            while (overlapHighlightGroup.children.length > 0) {
-                const obj = overlapHighlightGroup.children[0];
-                if (obj.geometry) obj.geometry.dispose();
-                overlapHighlightGroup.remove(obj);
-            }
-        }
-
-        function createOverlapVisualizer(localX, localY, rFork, centerZ, highlightHeight = 30) {
-            const geom = new THREE.CylinderGeometry(rFork + 1.0, rFork + 1.0, highlightHeight, 32);
-            geom.rotateX(Math.PI / 2);
-            const mesh = new THREE.Mesh(geom, intersectionMaterial);
-
-            mesh.position.set(localX, localY, centerZ);
-            overlapHighlightGroup.add(mesh);
-        }
-
-        function evaluateClearanceAtAngle(testAngleDeg) {
-            const rad = THREE.MathUtils.degToRad(testAngleDeg);
-            const cos = Math.cos(rad);
-            const sin = Math.sin(rad);
-
-            const pitchHalf = params.clampPitch / 2;
-            const offset = params.clampOffset;
-
-            const rx = pitchHalf * cos - offset * sin;
-            const ry = pitchHalf * sin + offset * cos;
-
-            const lx = -pitchHalf * cos - offset * sin;
-            const ly = -pitchHalf * sin + offset * cos;
-
-            const zBase = -210 - params.vertOffset;
-            const zQrBottom = zBase - params.qrShaftLength;
-            const zTaperBottom = zQrBottom - params.frontTaperLength;
-            const zBodyBottom = zQrBottom - params.bodyLength;
-
-            const zSlices = [];
-            for (let z = zBase; z >= zBodyBottom; z -= 2) {
-                zSlices.push(z);
-            }
-
-            const hwMain = params.bodyWidth / 2;
-            const hdMain = params.bodyDepth / 2;
-            const cMain = params.chamfer;
-
-            const hwNose = (params.qrShaftDiameter * 1.1) / 2;
-            const hdNose = (params.qrShaftDiameter * 1.1) / 2;
-            const cNose = params.chamfer * 0.4;
-
-            function distToBox(px, py, hw, hd, c) {
-                const x = Math.abs(px);
-                const y = Math.abs(py);
-
-                if (x > hw || y > hd) {
-                    const dx = Math.max(0, x - hw);
-                    const dy = Math.max(0, y - hd);
-                    return Math.sqrt(dx * dx + dy * dy);
-                }
-
-                const K = hw + hd - c;
-                if (x + y > K) {
-                    return (x + y - K) / Math.SQRT2;
-                }
-
-                const dTop = hd - y;
-                const dRight = hw - x;
-                const dChamfer = (K - (x + y)) / Math.SQRT2;
-                return -Math.min(dTop, dRight, dChamfer);
-            }
-
-            let minClearanceRight = Infinity;
-            let minClearanceLeft = Infinity;
-            let minZRight = zBase;
-            let minZLeft = zBase;
-            let rForkRight = 0;
-            let rForkLeft = 0;
-
-            for (let z of zSlices) {
-                const rFork = getForkRadiusAtZ(z);
-                let dR, dL;
-
-                if (z > zQrBottom) {
-                    const qrR = params.qrShaftDiameter / 2;
-                    dR = Math.hypot(rx, ry) - qrR - rFork;
-                    dL = Math.hypot(lx, ly) - qrR - rFork;
-
-                } else if (z > zTaperBottom) {
-                    const t = (zQrBottom - z) / params.frontTaperLength; 
-                    const curHw = THREE.MathUtils.lerp(hwNose, hwMain, t);
-                    const curHd = THREE.MathUtils.lerp(hdNose, hdMain, t);
-                    const curC = THREE.MathUtils.lerp(cNose, cMain, t);
-
-                    dR = distToBox(rx, ry, curHw, curHd, curC) - rFork;
-                    dL = distToBox(lx, ly, curHw, curHd, curC) - rFork;
-
-                } else {
-                    dR = distToBox(rx, ry, hwMain, hdMain, cMain) - rFork;
-                    dL = distToBox(lx, ly, hwMain, hdMain, cMain) - rFork;
-                }
-
-                if (dR < minClearanceRight) {
-                    minClearanceRight = dR;
-                    minZRight = z;
-                    rForkRight = rFork;
-                }
-                if (dL < minClearanceLeft) {
-                    minClearanceLeft = dL;
-                    minZLeft = z;
-                    rForkLeft = rFork;
-                }
-            }
-
-            return { 
-                minClearance: Math.min(minClearanceRight, minClearanceLeft), 
-                minClearanceRight, 
-                minClearanceLeft, 
-                minZRight,
-                minZLeft,
-                rForkRight,
-                rForkLeft,
-                rx, ry, lx, ly
-            };
-        }
-
-        function calculateMaxSteeringAngle() {
-            if (evaluateClearanceAtAngle(0).minClearance <= 0) {
-                return 0.0;
-            }
-
-            let low = 0.0;
-            let high = 45.0;
-            let maxAngle = 45.0;
-
-            for (let i = 0; i < 12; i++) {
-                let mid = (low + high) / 2;
-                if (evaluateClearanceAtAngle(mid).minClearance > 0) {
-                    maxAngle = mid;
-                    low = mid;
-                } else {
-                    high = mid;
-                }
-            }
-
-            return maxAngle;
-        }
-
-        // --- 6. EXPORT UTILITY ---
-        function exportAssemblyToSTL() {
-            const exporter = new THREE.STLExporter();
-            const result = exporter.parse(rakeGroup, { binary: true });
-            const blob = new Blob([result], { type: 'application/octet-stream' });
-            
-            const link = document.createElement('a');
-            link.href = URL.createObjectURL(blob);
-            link.download = `${params.presetBike.replace(/\s+/g, '_')}_Assembly.stl`;
-            link.click();
-            URL.revokeObjectURL(link.href);
-        }
-
-        // --- 7. COLLISION & UI ENGINE ---
-        function checkCollision() {
-            clearOverlapHighlights();
-
-            const rad = THREE.MathUtils.degToRad(params.steeringAngle);
-            steerGroup.rotation.z = rad;
-
-            const res = evaluateClearanceAtAngle(params.steeringAngle);
-            const minClearance = res.minClearance;
-
-            const statusEl = document.getElementById('status-text');
-            const maxAngleEl = document.getElementById('max-angle-text');
-            const lockLimitEl = document.getElementById('lock-limit-text');
-
-            lockLimitEl.textContent = `Chassis Steering Lock: ±${params.maxBikeLockAngle.toFixed(1)}°`;
-
-            const absSteer = Math.abs(params.steeringAngle);
-            const exceedsChassisLock = absSteer > params.maxBikeLockAngle;
-
-            if (minClearance <= 0) {
-                const pen = Math.abs(minClearance).toFixed(1);
-                statusEl.textContent = `COLLISION DETECTED! (${pen}mm overlap)`;
-                statusEl.className = 'status-text collision';
-                boxMaterial.color.setHex(0xff3333);
-
-                if (res.minClearanceRight <= 0) {
-                    createOverlapVisualizer(res.rx, res.ry, res.rForkRight, res.minZRight, 30);
-                }
-                if (res.minClearanceLeft <= 0) {
-                    createOverlapVisualizer(res.lx, res.ly, res.rForkLeft, res.minZLeft, 30);
-                }
-
-            } else if (exceedsChassisLock) {
-                statusEl.textContent = `EXCEEDS CHASSIS LOCK LIMIT (±${params.maxBikeLockAngle.toFixed(1)}°)`;
-                statusEl.className = 'status-text collision';
-                boxMaterial.color.setHex(0xffaa00);
-            } else {
-                statusEl.textContent = `CLEARANCE OK (+${minClearance.toFixed(1)}mm)`;
-                statusEl.className = 'status-text';
-                boxMaterial.color.setHex(0x00aaff);
-            }
-
-            const maxAngle = calculateMaxSteeringAngle();
-            if (maxAngle >= 45.0) {
-                maxAngleEl.textContent = `Max Clearance Angle: Full Range Clear (>45.0°)`;
-                maxAngleEl.style.color = `#4CAF50`;
-            } else if (maxAngle <= 0.0) {
-                maxAngleEl.textContent = `Max Clearance Angle: 0.0° (Interference at Center)`;
-                maxAngleEl.style.color = `#FF5252`;
-            } else {
-                maxAngleEl.textContent = `Max Clearance Angle: ±${maxAngle.toFixed(1)}°`;
-                maxAngleEl.style.color = maxAngle >= params.maxBikeLockAngle ? `#4CAF50` : `#00aaff`;
-            }
-        }
-
-        // --- 8. CAMERA CONTROLS ---
-        function setCameraView(preset) {
-            params.viewPreset = preset;
-            controls.dispose();
-
-            if (preset === '3D Free Orbit') {
-                currentCamera = cameraPersp;
-                cameraPersp.position.set(300, 400, 600);
-                controls = new THREE.OrbitControls(cameraPersp, renderer.domElement);
-                controls.target.set(0, 0, -300);
-            } else {
-                currentCamera = cameraOrtho;
-                controls = new THREE.OrbitControls(cameraOrtho, renderer.domElement);
-
-                const rakeRotX = THREE.MathUtils.degToRad(params.rakeAngle - 90);
-                const targetWorld = new THREE.Vector3(0, 0, -300).applyAxisAngle(new THREE.Vector3(1, 0, 0), rakeRotX);
-
-                if (preset === 'Look UP Steering Axis') {
-                    const camPos = new THREE.Vector3(0, 0, -1100).applyAxisAngle(new THREE.Vector3(1, 0, 0), rakeRotX);
-                    const upVec = new THREE.Vector3(0, 1, 0).applyAxisAngle(new THREE.Vector3(1, 0, 0), rakeRotX);
-                    cameraOrtho.position.copy(camPos);
-                    cameraOrtho.up.copy(upVec);
-                    controls.target.copy(targetWorld);
-
-                } else if (preset === 'Look DOWN Steering Axis') {
-                    const camPos = new THREE.Vector3(0, 0, 500).applyAxisAngle(new THREE.Vector3(1, 0, 0), rakeRotX);
-                    const upVec = new THREE.Vector3(0, 1, 0).applyAxisAngle(new THREE.Vector3(1, 0, 0), rakeRotX);
-                    cameraOrtho.position.copy(camPos);
-                    cameraOrtho.up.copy(upVec);
-                    controls.target.copy(targetWorld);
-
-                } else if (preset === 'Side Parallel') {
-                    const camPos = new THREE.Vector3(900, 0, -300).applyAxisAngle(new THREE.Vector3(1, 0, 0), rakeRotX);
-                    const upVec = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(1, 0, 0), rakeRotX);
-                    cameraOrtho.position.copy(camPos);
-                    cameraOrtho.up.copy(upVec);
-                    controls.target.copy(targetWorld);
-                }
-            }
-
-            cameraOrtho.updateProjectionMatrix();
-            cameraPersp.updateProjectionMatrix();
-            controls.enableDamping = true;
-            controls.dampingFactor = 0.05;
-            controls.update();
-        }
-
-        // --- 9. DAT.GUI BINDINGS ---
-        const gui = new dat.GUI({ autoPlace: true, width: 350 });
-
-        const presetKeys = Object.keys(BIKE_PRESETS).concat(['Custom']);
-        gui.add(params, 'presetBike', presetKeys).name('Motorcycle Preset').onChange((presetName) => {
-            if (BIKE_PRESETS[presetName]) {
-                const p = BIKE_PRESETS[presetName];
-                params.forkType = p.forkType;
-                params.totalForkLength = p.totalForkLength;
-                params.clampPitch = p.clampPitch;
-                params.clampOffset = p.clampOffset;
-                params.rakeAngle = p.rakeAngle;
-                params.maxBikeLockAngle = p.maxBikeLockAngle;
-                params.upperClampOD = p.upperClampOD;
-                params.lowerClampOD = p.lowerClampOD;
-                params.midOuterTubeOD = p.midOuterTubeOD;
-                params.forkSealOD = p.forkSealOD;
-                params.innerStanchionOD = p.innerStanchionOD;
-                gui.updateDisplay();
-                updateAssembly();
-            }
-        });
-
-        const fSteer = gui.addFolder('Steering Controls');
-        fSteer.add(params, 'steeringAngle', -45, 45, 0.1).name('Steering Angle (°)').listen().onChange(checkCollision);
-        fSteer.add(params, 'maxBikeLockAngle', 10, 55, 0.5).name('Chassis Lock (°)').listen().onChange(checkCollision);
-        fSteer.add(params, 'vertOffset', 0, 250, 5).name('Vertical Offset (mm)').onChange(() => { updateObstructionGeometry(); checkCollision(); });
-        fSteer.add(params, 'forkHeightFlush', -20, 50, 1).name('Fork Flush Height (mm)').onChange(updateAssembly);
-        fSteer.open();
-
-        const fBike = gui.addFolder('Motorcycle Geometry Specs');
-        fBike.add(params, 'forkType', { 'Inverted (USD)': 'inverted', 'Traditional (Right-Side Up)': 'traditional' }).name('Fork Configuration').listen().onChange(updateAssembly);
-        fBike.add(params, 'totalForkLength', 500, 900, 1).name('Total Fork Length (mm)').listen().onChange(updateAssembly);
-        fBike.add(params, 'clampPitch', 150, 250, 1).name('Fork Pitch (mm)').listen().onChange(updateAssembly);
-        fBike.add(params, 'clampOffset', 10, 60, 1).name('Clamp Offset (mm)').listen().onChange(updateAssembly);
-        fBike.add(params, 'rakeAngle', 15, 35, 0.5).name('Rake Angle (°)').listen().onChange(updateAssembly);
-        fBike.add(params, 'upperClampOD', 35, 60, 0.5).name('Upper Clamp OD (mm)').listen().onChange(updateAssembly);
-        fBike.add(params, 'lowerClampOD', 35, 65, 0.5).name('Lower Clamp OD (mm)').listen().onChange(updateAssembly);
-        fBike.add(params, 'forkSealOD', 40, 75, 0.5).name('Fork Seal OD (mm)').listen().onChange(updateAssembly);
-        fBike.add(params, 'innerStanchionOD', 30, 55, 0.5).name('Inner Tube OD (mm)').listen().onChange(updateAssembly);
-        fBike.open();
-
-        const fAsetek = gui.addFolder('Asetek Wheelbase Specs');
-        fAsetek.add(params, 'bodyWidth', 50, 200, 1).name('Housing Width (mm)').onChange(() => { updateObstructionGeometry(); checkCollision(); });
-        fAsetek.add(params, 'bodyDepth', 50, 200, 1).name('Housing Height (mm)').onChange(() => { updateObstructionGeometry(); checkCollision(); });
-        fAsetek.add(params, 'bodyLength', 100, 400, 5).name('Housing Length (mm)').onChange(() => { updateObstructionGeometry(); checkCollision(); });
-        fAsetek.add(params, 'frontTaperLength', 10, 80, 1).name('Front Nose Taper (mm)').onChange(() => { updateObstructionGeometry(); checkCollision(); });
-        fAsetek.add(params, 'chamfer', 0, 45, 1).name('Corner Chamfer (mm)').onChange(() => { updateObstructionGeometry(); checkCollision(); });
-        fAsetek.add(params, 'qrShaftLength', 20, 200, 5).name('QR Shaft Length (mm)').onChange(() => { updateObstructionGeometry(); checkCollision(); });
-        fAsetek.add(params, 'qrShaftDiameter', 30, 120, 1).name('QR Shaft OD (mm)').onChange(() => { updateObstructionGeometry(); checkCollision(); });
-
-        const fViews = gui.addFolder('Camera & Export Tools');
-        fViews.add(params, 'setPerspective').name('3D Free Orbit');
-        fViews.add(params, 'setLookUpAxis').name('2D: Look UP Fork Axis');
-        fViews.add(params, 'setLookDownAxis').name('2D: Look DOWN Fork Axis');
-        fViews.add(params, 'setSideView').name('Side Parallel View');
-        fViews.add(params, 'exportSTL').name('📥 Download 3D (.STL)');
-        fViews.open();
-
-        function updateAssembly() {
-            rakeGroup.rotation.x = THREE.MathUtils.degToRad(params.rakeAngle - 90);
-            
-            steerGroup.remove(leftForkMesh);
-            steerGroup.remove(rightForkMesh);
-            leftForkMesh = buildForkLeg();
-            rightForkMesh = buildForkLeg();
-            leftForkMesh.position.set(-params.clampPitch / 2, params.clampOffset, 0);
-            rightForkMesh.position.set(params.clampPitch / 2, params.clampOffset, 0);
-            steerGroup.add(leftForkMesh);
-            steerGroup.add(rightForkMesh);
-
-            updateObstructionGeometry();
-            checkCollision();
-            
-            if (params.viewPreset !== '3D Free Orbit') {
-                setCameraView(params.viewPreset);
-            }
-        }
-
-        // --- 10. INIT & RENDER LOOP ---
-        initAssembly();
-
-        window.addEventListener('resize', () => {
-            const aspect = window.innerWidth / window.innerHeight;
-            cameraPersp.aspect = aspect;
-            cameraPersp.updateProjectionMatrix();
-
-            cameraOrtho.left = (frustumSize * aspect) / -2;
-            cameraOrtho.right = (frustumSize * aspect) / 2;
-            cameraOrtho.top = frustumSize / 2;
-            cameraOrtho.bottom = frustumSize / -2;
-            cameraOrtho.updateProjectionMatrix();
-
-            renderer.setSize(window.innerWidth, window.innerHeight);
-        });
-
-        function animate() {
-            requestAnimationFrame(animate);
-            controls.update();
-            renderer.render(scene, currentCamera);
-        }
-
-        animate();
-    </script>
+      } catch (err) {
+        console.warn("OpenCascade initialization fallback:", err);
+        btn.innerText = 'STEP Export Unavailable (Browser Safe)';
+        btn.disabled = true;
+      }
+    }
+
+    // --- 6. STEP Export Function ---
+    function exportSTEP() {
+      if (!oc) return;
+
+      try {
+        const writer = new oc.STEPControl_Writer_1();
+        oc.Interface_Static.SetCVal("write.step.unit", "MM");
+
+        const upDir = new oc.gp_Dir_4(0, 0, 1);
+        const leftPnt = new oc.gp_Pnt_3(params.tripleClampOffset, -params.stanchionSpacing / 2, -params.forkLength / 2);
+        const leftAxis = new oc.gp_Ax2_3(leftPnt, upDir);
+        const leftCylinder = new oc.BRepPrimAPI_MakeCylinder_3(leftAxis, params.lowerClampDiameter / 2, params.forkLength).Shape();
+
+        writer.Transfer(leftCylinder, oc.STEPControl_StepModelType.STEPControl_AsIs, true);
+
+        const filename = `${params.presetName.replace(/[^a-zA-Z0-9]/g, '_')}_Fork.step`;
+        writer.Write(filename);
+
+        const fileData = oc.FS.readFile(filename, { encoding: 'binary' });
+        const blob = new Blob([fileData.buffer], { type: 'application/step' });
+
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = filename;
+        link.click();
+      } catch (e) {
+        console.error("STEP File Build Error:", e);
+      }
+    }
+
+    // --- 7. Dat.GUI Controls Setup ---
+    function initGUI() {
+      const gui = new dat.GUI({ width: 330 });
+
+      gui.add(params, 'presetName', Object.keys(PRESETS)).name('Vehicle Preset').onChange(val => {
+        Object.assign(params, PRESETS[val]);
+        params.presetName = val;
+        gui.updateDisplay();
+        rebuildScene();
+      });
+
+      const fFork = gui.addFolder('Fork Geometry');
+      fFork.add(params, 'forkType', ['USD', 'RWU']).onChange(rebuildScene);
+      fFork.add(params, 'forkLength', 500, 900, 5).onChange(rebuildScene);
+      fFork.add(params, 'stanchionDiameter', 30, 58, 1).onChange(rebuildScene);
+      fFork.add(params, 'stanchionSpacing', 150, 300, 1).onChange(rebuildScene);
+      fFork.add(params, 'tripleClampOffset', 10, 60, 1).onChange(rebuildScene);
+      fFork.add(params, 'steeringRake', 15, 35, 0.5).onChange(rebuildScene);
+      fFork.open();
+
+      const fMotor = gui.addFolder('Asetek Motor Mount');
+      fMotor.add(params, 'asetekBaseXOffset', -250, 50, 1).name('Stem X Offset').onChange(rebuildScene);
+      fMotor.add(params, 'asetekBaseYOffset', -50, 50, 1).name('Stem Y Offset').onChange(rebuildScene);
+      fMotor.add(params, 'asetekBaseZOffset', -200, 200, 1).name('Stem Z Offset').onChange(rebuildScene);
+      fMotor.open();
+
+      const fKinematics = gui.addFolder('Kinematics');
+      fKinematics.add(params, 'steeringAngle', -45, 45, 0.5).name('Steer Angle (°)').onChange(rebuildScene);
+      fKinematics.open();
+    }
+
+    // --- 8. App Start ---
+    document.addEventListener('DOMContentLoaded', () => {
+      initThree();
+      initGUI();
+      rebuildScene();
+      initCADEngine();
+    });
+  </script>
 </body>
 </html>
